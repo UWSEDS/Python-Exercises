@@ -14,6 +14,9 @@ import logging.config
 from pathlib import Path
 from dataclasses import dataclass
 
+logger = logging.getLogger(__name__)
+
+
 # Boids and Initialization
 NUM_BOIDS = 50
 NEARBY_BOID_TOO_CLOSE_THRESH = 100
@@ -37,21 +40,30 @@ SCALE_SPEED_MATCH_NEARBY = 0.125 / NUM_BOIDS
 
 
 def configure_logging(config_path: Path) -> None:
+
     logging.config.dictConfig(json.loads(config_path.read_text()))
 
 
 @dataclass
-class BoidInformation:
+class AllBoidsInfo:
+    """Simple data-oriented-design formatted information.
+
+    Note: Useful if you decide to convert to numpy (avoided, to minimize dependencies)
+    """
+
     x_pos: list[float]
     y_pos: list[float]
     x_vel: list[float]
     y_vel: list[float]
 
-    def add_boid(self, x: float, y: float, x_vel: float, y_vel: float):
-        self.x_pos.append(x)
-        self.y_pos.append(y)
+    def add_boid(self, x_pos: float, y_pos: float, x_vel: float, y_vel: float):
+        """Add a single boid to our container"""
+        logger.debug(f"Adding new boid: Boid({x_pos=}, {y_pos=}, {x_vel=}, {y_vel=})")
+        self.x_pos.append(x_pos)
+        self.y_pos.append(y_pos)
         self.x_vel.append(x_vel)
         self.y_vel.append(y_vel)
+        logger.info(f"Number of boids tracked: {len(self.x_pos)}")
 
     def __init__(
         self, x_pos_list: list[float], y_pos_list: list[float], x_vel_list: list[float], y_vel_list: list[float]
@@ -62,8 +74,15 @@ class BoidInformation:
         self.y_vel = y_vel_list
 
     @classmethod
-    def init_empty(cls) -> "BoidInformation":
+    def init_empty(cls) -> "AllBoidsInfo":
+        logger.info(f"Empty AllBoidInfo created")
         return cls([], [], [], [])
+
+    def __repr__(self) -> str:
+        return f"BoidInformation({self.x_pos=}, {self.y_pos=}, {self.x_vel=}, {self.y_vel=})"
+
+    def __len__(self) -> int:
+        return len(self.x_pos)
 
 
 def initialize_boids(
@@ -72,20 +91,28 @@ def initialize_boids(
     y_pos_lim: tuple[int, int] = Y_POS_INIT_RANGE,
     x_vel_lim: tuple[int, int] = X_VEL_INIT_RANGE,
     y_vel_lim: tuple[int, int] = Y_VEL_INIT_RANGE,
-) -> BoidInformation:
-    boids = BoidInformation.init_empty()
+) -> AllBoidsInfo:
+    boids = AllBoidsInfo.init_empty()
 
+    logger.debug(f"{x_pos_lim=}")
+    logger.debug(f"{y_pos_lim=}")
+    logger.debug(f"{x_vel_lim=}")
+    logger.debug(f"{y_vel_lim=}")
     for _ in range(num_boids):
         x_pos = random.uniform(*x_pos_lim)
         y_pos = random.uniform(*y_pos_lim)
         x_vel = random.uniform(*x_vel_lim)
         y_vel = random.uniform(*y_vel_lim)
-        boids.add_boid(x=x_pos, y=y_pos, x_vel=x_vel, y_vel=y_vel)
+        boids.add_boid(x_pos=x_pos, y_pos=y_pos, x_vel=x_vel, y_vel=y_vel)
 
+    logger.info(f"Successfully initialized {len(boids)} boids")
     return boids
 
 
 def sq_l2_distance(x1: float, x2: float, y1: float, y2: float) -> float:
+    """Find the square of the L2-norm in 2D.
+
+    Note: If you convert to numpy just use numpy"""
     return (x1 - x2) ** 2 + (y1 - y2) ** 2
 
 
@@ -93,7 +120,7 @@ def update_rule(curr_delta_vel: float, sub_from: float, sub_by: float, scaling: 
     return curr_delta_vel + (sub_from - sub_by) * scaling
 
 
-def update_boids(boids: BoidInformation):
+def update_boids(boids: AllBoidsInfo):
     """
     Update the boid positions according to the original rules.
 
@@ -142,13 +169,25 @@ def update_boids(boids: BoidInformation):
         y_vels[i] += delta_y_vels[i]
 
     # Then using the new velocity, modify the pos
+    count_outsde_axis_bounds = 0
     for i in range(len(x_pos)):
         x_pos[i] += x_vels[i]
         y_pos[i] += y_vels[i]
 
+        # If we wanted to ensure that the xs and ys are all positive, or we wanted to count the number of negatives, we can check that!
+        if (
+            x_pos[i] < X_AXIS_BOUNDS[0]
+            or y_pos[i] < Y_AXIS_BOUNDS[0]
+            or x_pos[i] > X_AXIS_BOUNDS[1]
+            or y_pos[i] > Y_AXIS_BOUNDS[1]
+        ):
+            count_outsde_axis_bounds += 1
+    logger.warning(f"#{count_outsde_axis_bounds} boids exceeded our X-axis bounds or Y-axis bounds")
+
 
 def animate(frame):
     update_boids(boids)
+    logger.debug("Frame updated")
     scatter.set_offsets(list(zip(boids.x_pos, boids.y_pos)))
 
 
