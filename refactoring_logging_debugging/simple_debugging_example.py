@@ -12,7 +12,6 @@ def f2():
     f3_result.append(str_to_append)
     return f3_result
 
-
 def f1():
     "Numbers"
     f2_result = f2()
